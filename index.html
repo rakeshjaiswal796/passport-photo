@@ -450,9 +450,9 @@ function layout(){
   for(let i=0;i<copies;i++){items.push({x:ox+(i%cols)*(pw+gap),y:m+Math.floor(i/cols)*(ph+gap)});}
   return {PW,PH,items,cap,msgs,gap};
 }
-function sheetHTML(L,border){
-  const src=photoURL;
-  return L.items.map(it=>'<img alt="" src="'+src+'" style="position:absolute;left:'+it.x+'mm;top:'+it.y+'mm;width:'+pw+'mm;height:'+ph+'mm;'+(border?'outline:0.2mm solid #8a8a8a;':'')+'">').join('');
+function sheetHTML(L,border,off){
+  const src=photoURL;off=off||0;
+  return L.items.map(it=>'<img alt="" src="'+src+'" style="position:absolute;left:'+(it.x-off)+'mm;top:'+(it.y-off)+'mm;width:'+pw+'mm;height:'+ph+'mm;display:block;'+(border?'outline:0.1mm solid #b0b0b0;outline-offset:-0.1mm;':'')+'">').join('');
 }
 function renderSheet(){
   if(!origData)return;
@@ -465,8 +465,9 @@ function renderSheet(){
   const s=avail/(L.PW*96/25.4);
   sh.style.transform='scale('+s+')';
   const box=$('#sheetBox');box.style.width=(L.PW*96/25.4*s)+'px';box.style.height=(L.PH*96/25.4*s)+'px';
-  $('#printRoot').innerHTML='<div class="sheet" style="'+st+'">'+html+'</div>';
-  $('#pageStyle').textContent='@page{size:'+L.PW+'mm '+L.PH+'mm;margin:0}';
+  const M=8;
+  $('#printRoot').innerHTML='<div class="sheet" style="width:'+(L.PW-2*M)+'mm;height:'+(L.PH-2*M-2)+'mm">'+sheetHTML(L,border,M)+'</div>';
+  $('#pageStyle').textContent='@page{size:'+L.PW+'mm '+L.PH+'mm;margin:'+M+'mm}';
   $('#sheetNote').innerHTML=(L.msgs.length?'<span class="warn">'+L.msgs.join(' ')+'</span><br>':'')+'Is sheet par '+L.items.length+' photo hain.';
   return L;
 }
