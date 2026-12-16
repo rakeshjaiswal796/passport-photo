@@ -109,7 +109,7 @@ input[type=color]{width:40px;height:36px;padding:0;border:1px solid var(--line);
     </div>
     <div class="field">
       <label for="tol">Rang kitna milta hua hataye <span id="tolV"></span></label>
-      <input type="range" id="tol" min="5" max="140" value="45">
+      <input type="range" id="tol" min="5" max="140" value="55">
     </div>
     <div class="field">
       <label for="halo">Kinare ki purani line hatao <span id="haloV"></span></label>
@@ -212,7 +212,17 @@ input[type=color]{width:40px;height:36px;padding:0;border:1px solid var(--line);
       <button class="btn" id="back2" type="button">Peeche</button>
       <button class="btn" id="dlSheet" type="button">Sheet JPG download</button>
     </div>
-    <p class="note">Print window mein "Margins: None" aur "Scale: 100%" rakhna taaki size sahi aaye.</p>
+    <div class="note" style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff">
+      <b>Photo printing setting (Canon printer properties):</b>
+      <ol style="margin:6px 0 0;padding-left:18px">
+        <li>"Print karo" dabao. Chrome ki print window khulegi.</li>
+        <li>Wahan <b>Ctrl + Shift + P</b> dabao (ya neeche "Print using system dialog" par click karo).</li>
+        <li><b>Preferences / Properties</b> dabao. Canon ka box khulega.</li>
+        <li><b>Photo Printing</b> chuno, Media Type <b>Photo Paper Plus Glossy II</b> rakho.</li>
+        <li><b>Always Print with Current Settings</b> par tick karo aur OK dabao. Yeh ek hi baar karna hai, agli baar se setting yaad rahegi.</li>
+      </ol>
+      <p style="margin:8px 0 0">Size sahi aane ke liye Chrome mein "Margins: None" aur "Scale: 100%" rakho.</p>
+    </div>
   </div>
   <div class="stage"><div id="sheetWrap"><div id="sheetBox"><div id="sheet"></div></div></div></div>
 </section>
@@ -261,7 +271,7 @@ function loadFile(file){
     const c=orig.getContext('2d');c.drawImage(img,0,0,W,H);
     origData=c.getImageData(0,0,W,H);
     URL.revokeObjectURL(url);
-    seeds=[{x:6,y:6},{x:W-7,y:6}];
+    seeds=defSeeds();
     crop={cx:W/2,cy:H*0.45,zoom:1.2};$('#zoom').value=120;
     $('#drop').hidden=true;$('#main').hidden=false;
     $('#bgView').width=W;$('#bgView').height=H;
@@ -353,7 +363,11 @@ $('#bgView').addEventListener('click',e=>{
   const y=Math.min(H-1,Math.max(0,Math.round((e.clientY-r.top)*H/r.height)));
   seeds.push({x,y});$('#showOrig').checked=false;applyBg();
 });
-$('#resetSeeds').onclick=()=>{seeds=[{x:6,y:6},{x:W-7,y:6}];applyBg();};
+function defSeeds(){
+  const mx=Math.round(W/2),my=Math.round(H*0.3);
+  return [{x:6,y:6},{x:W-7,y:6},{x:mx,y:6},{x:6,y:my},{x:W-7,y:my},{x:6,y:Math.round(H*0.6)},{x:W-7,y:Math.round(H*0.6)}];
+}
+$('#resetSeeds').onclick=()=>{seeds=defSeeds();applyBg();};
 function setColor(c){
   bgColor=c;
   document.querySelectorAll('.sw').forEach(s=>s.classList.toggle('on',s.dataset.c===c));
