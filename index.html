@@ -140,7 +140,8 @@ input[type=color]{width:40px;height:36px;padding:0;border:1px solid var(--line);
     <div class="field">
       <label for="sizeSel">Photo ka size</label>
       <select id="sizeSel">
-        <option value="35,45" selected>India passport / Aadhaar: 35 × 45 mm</option>
+        <option value="31.75,38.1" selected>Chhoti photo (Word jaisi): 32 × 38 mm</option>
+        <option value="35,45">India passport / Aadhaar: 35 × 45 mm</option>
         <option value="51,51">USA / visa: 2 × 2 inch (51 × 51 mm)</option>
         <option value="25,35">Chhoti photo: 25 × 35 mm</option>
         <option value="20,25">Stamp size: 20 × 25 mm</option>
@@ -194,13 +195,13 @@ input[type=color]{width:40px;height:36px;padding:0;border:1px solid var(--line);
     <div class="field">
       <label for="copies">Kul kitni photo</label>
       <div class="row2">
-        <input type="number" id="copies" min="1" max="200" value="10">
+        <input type="number" id="copies" min="1" max="200" value="5">
         <button class="btn" id="fill" type="button" style="white-space:nowrap">Page bhar do</button>
       </div>
     </div>
     <div class="field">
       <label for="gap">Photo ke beech ki jagah <span id="gapV"></span></label>
-      <input type="range" id="gap" min="0" max="10" step="0.5" value="2">
+      <input type="range" id="gap" min="0" max="10" step="0.5" value="0">
     </div>
     <label class="check"><input type="checkbox" id="border" checked> Katne ke liye patli line</label>
     <p class="note" id="sheetNote"></p>
@@ -229,7 +230,7 @@ const DPI=300, MMPX=DPI/25.4;
 let W=0,H=0,origData=null,seeds=[],bgColor='#ffffff';
 const orig=document.createElement('canvas'), bg=document.createElement('canvas');
 const photo=document.createElement('canvas');
-let pw=35,ph=45, crop={cx:0,cy:0,zoom:1.2}, photoURL='', photoDirty=true;
+let pw=31.75,ph=38.1, crop={cx:0,cy:0,zoom:1.2}, photoURL='', photoDirty=true;
 
 /* ---------- tabs ---------- */
 function goTab(id){
