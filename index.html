@@ -169,6 +169,8 @@ body{background:#f4f5fb;color:var(--ink);font:15px/1.5 "Segoe UI","Nirmala UI",s
     <figure><canvas id="origView"></canvas><figcaption>Original</figcaption></figure>
     <figure class="sel"><canvas id="bgView"></canvas><figcaption>Background (purane background par click karo)</figcaption></figure>
   </div>
+  <div class="center" style="margin-top:12px"><button class="btn pri" id="aiBtn" type="button">✨ AI se background hatao (best)</button></div>
+  <p class="note center" id="aiMsg" role="status"></p>
   <div class="swatches" id="swatches">
     <button class="sw on" type="button" style="background:#ffffff" data-c="#ffffff" aria-label="Safed"></button>
     <button class="sw" type="button" style="background:#eeeeee" data-c="#eeeeee" aria-label="Halka grey"></button>
@@ -181,7 +183,8 @@ body{background:#f4f5fb;color:var(--ink);font:15px/1.5 "Segoe UI","Nirmala UI",s
     <div class="slider"><label for="tol">Rang kitna milta hua hataye: <span id="tolV"></span></label><input type="range" id="tol" min="5" max="140" value="55" style="width:100%"></div>
     <div class="slider"><label for="halo">Kinare ki purani line hatao: <span id="haloV"></span></label><input type="range" id="halo" min="0" max="6" value="1" style="width:100%"></div>
     <div class="slider"><label for="fea">Kinara naram karo: <span id="feaV"></span></label><input type="range" id="fea" min="0" max="6" value="1" style="width:100%"></div>
-    <div class="center"><button class="btn" id="resetSeeds" type="button">Background clicks reset</button></div>
+    <div class="center"><button class="btn" id="undoSeed" type="button">↶ Aakhri click hatao</button> <button class="btn" id="resetSeeds" type="button">Sab clicks reset</button></div>
+    <p class="note center warn" id="bgMsg" role="status"></p>
   </div>
   <label class="chk"><input type="checkbox" id="nd"> Write Name &amp; Date on Image</label>
   <div class="nd" id="ndBox" hidden>
@@ -214,7 +217,9 @@ body{background:#f4f5fb;color:var(--ink);font:15px/1.5 "Segoe UI","Nirmala UI",s
       <div class="field"><label for="gap">Photo ke beech ki jagah <span id="gapV"></span></label><input type="range" id="gap" min="0" max="10" step="0.5" value="0"></div>
       <label class="chk" style="justify-content:flex-start"><input type="checkbox" id="border" checked> Katne ke liye patli line</label>
       <p class="note" id="sheetNote"></p>
-      <button class="btn print" id="printBtn" type="button">🖨 Print karo</button>
+      <button class="btn print" id="wordBtn" type="button">📄 Print karo (Word mein khulega)</button>
+      <p class="note" id="wordMsg" role="status"></p>
+      <div class="actions" style="justify-content:flex-start;margin-top:8px"><button class="btn" id="printBtn" type="button">🖨 Browser se seedha print</button></div>
       <p class="note warn" id="printMsg" role="status"></p>
       <div class="actions" style="justify-content:flex-start">
         <button class="btn" id="back3" type="button">↩ Back</button>
@@ -249,7 +254,7 @@ let sCv=document.createElement('canvas'),sw=0,sh=0;
 let pw=35,ph=45,dpi=300,pxW=0,pxH=0,mmpx=300/25.4;
 let crop={cx:0,cy:0,zoom:1};
 const cc=document.createElement('canvas'),ac=document.createElement('canvas'),bc=document.createElement('canvas'),fc=document.createElement('canvas');
-let bd=null,seeds=[],bgColor='#ffffff',photoURL='',photoDirty=true,maxStep=1;
+let bd=null,aiA=null,useAI=false,aiBusy=false,seeds=[],bgColor='#ffffff',photoURL='',photoDirty=true,maxStep=1;
 
 /* ---------- steps ---------- */
 function go(n){
@@ -358,7 +363,7 @@ $('#next2').onclick=()=>{
   makeAdjusted();
   bd=ac.getContext('2d').getImageData(0,0,pxW,pxH);
   $('#origView').getContext('2d').drawImage(ac,0,0);
-  seeds=defSeeds();unlock(3);applyBg();go(3);
+  aiA=null;useAI=false;seeds=defSeeds();unlock(3);applyBg();go(3);runAI();
 };
 
 /* ---------- background ---------- */
@@ -373,28 +378,30 @@ function avgColor(x,y){
   }
   return [r/n,g/n,b/n];
 }
-function flood(mask,sx,sy,tsq){
-  const W=pxW,H=pxH,d=bd.data,[tr,tg,tb]=avgColor(sx,sy);
+function flood(A,sx,sy,tol){
+  const W=pxW,H=pxH,d=bd.data,[tr,tg,tb]=avgColor(sx,sy),t0=tol*0.55;
   const vis=new Uint8Array(W*H),st=new Int32Array(W*H);let sp=0;
   const s0=sy*W+sx;st[sp++]=s0;vis[s0]=1;
   while(sp){
-    const i=st[--sp],p=i*4,dr=d[p]-tr,dg=d[p+1]-tg,db=d[p+2]-tb;
-    if(dr*dr+dg*dg+db*db>tsq)continue;
-    mask[i]=255;const x=i%W;
+    const i=st[--sp],p=i*4,dr=d[p]-tr,dg=d[p+1]-tg,db=d[p+2]-tb,dist=Math.sqrt(dr*dr+dg*dg+db*db);
+    if(dist>tol)continue;
+    const a=dist<=t0?1:(tol-dist)/(tol-t0);
+    if(a>A[i])A[i]=a;
+    const x=i%W;
     if(x>0&&!vis[i-1]){vis[i-1]=1;st[sp++]=i-1;}
     if(x<W-1&&!vis[i+1]){vis[i+1]=1;st[sp++]=i+1;}
     if(i>=W&&!vis[i-W]){vis[i-W]=1;st[sp++]=i-W;}
     if(i<W*H-W&&!vis[i+W]){vis[i+W]=1;st[sp++]=i+W;}
   }
 }
-function dilate(m,r){
-  if(!r)return m;const W=pxW,H=pxH,t=new Uint8Array(W*H),o=new Uint8Array(W*H);
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=0;for(let k=-r;k<=r;k++){const xx=x+k;if(xx>=0&&xx<W&&m[y*W+xx]){v=255;break;}}t[y*W+x]=v;}
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=0;for(let k=-r;k<=r;k++){const yy=y+k;if(yy>=0&&yy<H&&t[yy*W+x]){v=255;break;}}o[y*W+x]=v;}
+function dilateF(m,r){
+  if(!r)return m;const W=pxW,H=pxH,t=new Float32Array(W*H),o=new Float32Array(W*H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=0;for(let k=-r;k<=r;k++){const xx=x+k;if(xx>=0&&xx<W){const q=m[y*W+xx];if(q>v)v=q;}}t[y*W+x]=v;}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=0;for(let k=-r;k<=r;k++){const yy=y+k;if(yy>=0&&yy<H){const q=t[yy*W+x];if(q>v)v=q;}}o[y*W+x]=v;}
   return o;
 }
-function boxBlur(m,r){
-  if(!r)return m;const W=pxW,H=pxH,t=new Uint8Array(W*H),o=new Uint8Array(W*H),w=2*r+1;
+function blurF(m,r){
+  if(!r)return m;const W=pxW,H=pxH,t=new Float32Array(W*H),o=new Float32Array(W*H),w=2*r+1;
   for(let y=0;y<H;y++){let s=0;for(let k=-r;k<=r;k++)s+=m[y*W+clampN(k,0,W-1)];
     for(let x=0;x<W;x++){t[y*W+x]=s/w;s+=m[y*W+clampN(x+r+1,0,W-1)]-m[y*W+clampN(x-r,0,W-1)];}}
   for(let x=0;x<W;x++){let s=0;for(let k=-r;k<=r;k++)s+=t[clampN(k,0,H-1)*W+x];
@@ -405,16 +412,44 @@ let pend=false;
 function schedule(){if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;applyBg();});}
 function applyBg(){
   if(!bd)return;
-  const tol=+$('#tol').value,halo=+$('#halo').value,fea=+$('#fea').value;
-  $('#tolV').textContent=tol;$('#haloV').textContent=halo;$('#feaV').textContent=fea;
-  let mask=new Uint8Array(pxW*pxH);
-  seeds.forEach(s=>flood(mask,s.x,s.y,tol*tol));
-  mask=boxBlur(dilate(mask,halo),fea);
-  const x=bc.getContext('2d'),out=x.createImageData(pxW,pxH),d=bd.data,o=out.data;
-  const cr=parseInt(bgColor.slice(1,3),16),cg=parseInt(bgColor.slice(3,5),16),cb=parseInt(bgColor.slice(5,7),16);
-  for(let i=0,p=0;i<pxW*pxH;i++,p+=4){const a=mask[i]/255,b=1-a;o[p]=d[p]*b+cr*a;o[p+1]=d[p+1]*b+cg*a;o[p+2]=d[p+2]*b+cb*a;o[p+3]=255;}
-  x.putImageData(out,0,0);renderFinal();
+  const msg=$('#bgMsg');msg.textContent='';
+  try{
+    const tol=+$('#tol').value,halo=+$('#halo').value,fea=+$('#fea').value;
+    $('#tolV').textContent=tol;$('#haloV').textContent=halo;$('#feaV').textContent=fea;
+    let A;
+    if(useAI&&aiA){A=Float32Array.from(aiA);}
+    else{A=new Float32Array(pxW*pxH);seeds.forEach(s=>flood(A,s.x,s.y,tol));}
+    A=blurF(dilateF(A,halo),fea);
+    const x=bc.getContext('2d'),out=x.createImageData(pxW,pxH),d=bd.data,o=out.data;
+    const cr=parseInt(bgColor.slice(1,3),16),cg=parseInt(bgColor.slice(3,5),16),cb=parseInt(bgColor.slice(5,7),16);
+    for(let i=0,p=0;i<pxW*pxH;i++,p+=4){const a=A[i],b=1-a;o[p]=d[p]*b+cr*a;o[p+1]=d[p+1]*b+cg*a;o[p+2]=d[p+2]*b+cb*a;o[p+3]=255;}
+    x.putImageData(out,0,0);renderFinal();
+  }catch(e){msg.textContent='Background badalne mein dikkat aayi: '+(e&&e.message?e.message:e);}
 }
+async function runAI(){
+  if(aiBusy||!bd)return;aiBusy=true;
+  const m=$('#aiMsg'),btn=$('#aiBtn');btn.disabled=true;m.className='note center';
+  m.textContent='AI background hatane wala model load ho raha hai (pehli baar lagbhag 40 MB, thoda ruko)...';
+  try{
+    const mod=await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm');
+    const removeBackground=mod.removeBackground||mod.default;
+    const blob=await new Promise(r=>ac.toBlob(r,'image/png'));
+    const out=await removeBackground(blob,{progress:(k,c,t)=>{if(t)m.textContent='AI kaam kar raha hai... '+Math.round(c/t*100)+'%';}});
+    const url=URL.createObjectURL(out);
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url;});
+    const cvs=document.createElement('canvas');cvs.width=pxW;cvs.height=pxH;
+    const x=cvs.getContext('2d');x.drawImage(img,0,0,pxW,pxH);URL.revokeObjectURL(url);
+    const d=x.getImageData(0,0,pxW,pxH).data,A=new Float32Array(pxW*pxH);
+    for(let i=0;i<A.length;i++)A[i]=1-d[i*4+3]/255;
+    aiA=A;useAI=true;applyBg();
+    m.textContent='AI ne background hata diya. Kuch theek na lage to photo par click karke manual tareeka use karo.';
+  }catch(e){
+    m.className='note center warn';
+    m.textContent='AI model load nahi ho paaya (internet check karo, ya tool ko GitHub wale link se kholo). Abhi manual click wala tareeka chal raha hai.';
+  }
+  aiBusy=false;btn.disabled=false;
+}
+$('#aiBtn').onclick=runAI;
 function renderFinal(){
   const x=fc.getContext('2d');x.drawImage(bc,0,0);
   if($('#nd').checked){
@@ -428,10 +463,12 @@ function renderFinal(){
 ['tol','halo','fea'].forEach(id=>$('#'+id).addEventListener('input',schedule));
 $('#bgView').addEventListener('click',e=>{
   const r=e.target.getBoundingClientRect();
+  useAI=false;
   seeds.push({x:clampN(Math.round((e.clientX-r.left)*pxW/r.width),0,pxW-1),y:clampN(Math.round((e.clientY-r.top)*pxH/r.height),0,pxH-1)});
   applyBg();
 });
-$('#resetSeeds').onclick=()=>{seeds=defSeeds();applyBg();};
+$('#resetSeeds').onclick=()=>{useAI=false;seeds=defSeeds();applyBg();};
+$('#undoSeed').onclick=()=>{useAI=false;if(seeds.length>defSeeds().length){seeds.pop();}applyBg();};
 function setColor(c){bgColor=c;document.querySelectorAll('.sw').forEach(s=>s.classList.toggle('on',s.dataset.c===c));applyBg();}
 document.querySelectorAll('.sw').forEach(s=>s.onclick=()=>{$('#customColor').value=s.dataset.c;setColor(s.dataset.c);});
 $('#customColor').oninput=e=>setColor(e.target.value);
@@ -454,7 +491,7 @@ function layout(){
   if(copies>cap){msgs.push('Ek page par sirf '+cap+' photo aati hain, isliye '+cap+' print hongi.');copies=cap;}
   const gridW=cols*pw+(cols-1)*gap,ox=(PW-gridW)/2,items=[];
   for(let i=0;i<copies;i++)items.push({x:ox+(i%cols)*(pw+gap),y:m+Math.floor(i/cols)*(ph+gap)});
-  return {PW,PH,items,cap,msgs};
+  return {PW,PH,items,cap,msgs,cols,gap};
 }
 function sheetHTML(L,border,off){
   off=off||0;
@@ -492,6 +529,66 @@ $('#dlSheet').onclick=()=>{
   L.items.forEach(it=>{x.drawImage(fc,it.x*mmpx,it.y*mmpx,pw*mmpx,ph*mmpx);
     if($('#border').checked){x.strokeStyle='#b0b0b0';x.lineWidth=1.5;x.strokeRect(it.x*mmpx,it.y*mmpx,pw*mmpx,ph*mmpx);}});
   download(c,'passport-sheet.jpg');
+};
+
+/* ---------- Word (.docx) ---------- */
+const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0;}
+function zipStore(files){
+  const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  files.forEach(f=>{
+    const nm=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length;
+    const lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0,true);lh.setUint16(8,0,true);
+    lh.setUint16(10,0,true);lh.setUint16(12,33,true);lh.setUint32(14,crc,true);lh.setUint32(18,sz,true);lh.setUint32(22,sz,true);
+    lh.setUint16(26,nm.length,true);lh.setUint16(28,0,true);
+    parts.push(new Uint8Array(lh.buffer),nm,f.data);
+    const ch=new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0,true);ch.setUint16(10,0,true);
+    ch.setUint16(12,0,true);ch.setUint16(14,33,true);ch.setUint32(16,crc,true);ch.setUint32(20,sz,true);ch.setUint32(24,sz,true);
+    ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    cd.push(new Uint8Array(ch.buffer),nm);
+    off+=30+nm.length+sz;
+  });
+  let cdLen=0;cd.forEach(u=>cdLen+=u.length);
+  const end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);
+  end.setUint32(12,cdLen,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(end.buffer)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+async function makeDocx(){
+  const L=renderSheet(),M=8,n=L.items.length,cols=Math.max(1,Math.min(L.cols,n));
+  const emu=mm=>Math.round(mm*36000),tw=mm=>Math.round(mm/25.4*1440);
+  const gap=L.gap,cx=emu(pw),cy=emu(ph),dist=emu(gap/2);
+  const border=$('#border').checked;
+  const ln=border?'<a:ln w="3175"><a:solidFill><a:srgbClr val="B0B0B0"/></a:solidFill></a:ln>':'';
+  let id=0;
+  const pic=()=>{id++;return '<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:drawing><wp:inline distT="0" distB="0" distL="'+dist+'" distR="'+dist+'"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+id+'" name="Photo '+id+'"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="photo.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'+ln+'</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';};
+  const textW=L.PW-2*M,indent=Math.max(0,(textW-cols*(pw+gap))/2);
+  let body='';
+  for(let r=0;r<Math.ceil(n/cols);r++){
+    const cnt=Math.min(cols,n-r*cols);let runs='';for(let k=0;k<cnt;k++)runs+=pic();
+    body+='<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="'+tw(indent)+'"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>'+runs+'</w:p>';
+  }
+  const doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>'+body+'<w:sectPr><w:pgSz w:w="'+tw(L.PW)+'" w:h="'+tw(L.PH)+'"/><w:pgMar w:top="'+tw(M)+'" w:right="'+tw(M)+'" w:bottom="'+tw(M)+'" w:left="'+tw(M)+'" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  const enc=new TextEncoder();
+  const jb=await new Promise(r=>fc.toBlob(r,'image/jpeg',.95)),jpg=new Uint8Array(await jb.arrayBuffer());
+  return zipStore([
+    {name:'[Content_Types].xml',data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')},
+    {name:'_rels/.rels',data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')},
+    {name:'word/document.xml',data:enc.encode(doc)},
+    {name:'word/_rels/document.xml.rels',data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/photo.jpg"/></Relationships>')},
+    {name:'word/media/photo.jpg',data:jpg}
+  ]);
+}
+$('#wordBtn').onclick=async()=>{
+  const m=$('#wordMsg');m.className='note';m.textContent='Word file ban rahi hai...';$('#wordBtn').disabled=true;
+  try{
+    const b=await makeDocx(),u=URL.createObjectURL(b),a=document.createElement('a');
+    a.href=u;a.download='passport-photos.docx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+    m.textContent='Word file download ho gayi. Chrome ki download list mein "passport-photos.docx" par click karo, Word khul jaayega aur sab photo copy hokar set milengi. Agar Word mein upar peeli patti aaye to "Enable Editing" aur "Enable Printing" dabao (yeh Word ki suraksha hai, file theek hai). Phir Ctrl + P dabao. Download ke teen-bindu menu mein "Always open files of this type" chun lo, to agli baar se file apne aap Word mein khulegi.';
+  }catch(e){m.className='note warn';m.textContent='Word file banane mein dikkat aayi: '+(e&&e.message?e.message:e);}
+  $('#wordBtn').disabled=false;
 };
 })();
 </script>
