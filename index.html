@@ -436,7 +436,6 @@ async function runAI(){
     const removeBackground=mod.removeBackground||mod.default;
     const blob=await new Promise(r=>ac.toBlob(r,'image/png'));
     const job=removeBackground(blob,{
-      model:'isnet_quint8',device:'cpu',
       progress:(k,c,t)=>{
         const pc=t?Math.round(c/t*100)+'%':'';
         m.textContent=String(k).indexOf('fetch')===0
@@ -456,7 +455,12 @@ async function runAI(){
     m.textContent='AI ne background hata diya. Kuch theek na lage to photo par click karke manual tareeka use karo.';
   }catch(e){
     m.className='note center warn';
-    m.textContent='AI chal nahi paaya: '+(e&&e.message?e.message:e)+' (Yeh line mujhe bhej dena.) Abhi manual click wala tareeka chal raha hai.';
+    let why='';
+    try{
+      const r=await fetch('https://staticimgly.com/@imgly/background-removal-data/1.5.5/dist/resources.json');
+      why=r.ok?' (Model ki list mil gayi par model file download nahi hui.)':' (Server ne '+r.status+' diya.)';
+    }catch(_){why=' (staticimgly.com khul nahi raha. Ad-blocker, antivirus ya internet is site ko rok raha ho sakta hai.)';}
+    m.textContent='AI chal nahi paaya: '+(e&&e.message?e.message:e)+why+' Abhi manual click wala tareeka chal raha hai.';
   }
   clearInterval(tick);aiBusy=false;btn.disabled=false;
 }
