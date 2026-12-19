@@ -429,25 +429,36 @@ function applyBg(){
 async function runAI(){
   if(aiBusy||!bd)return;aiBusy=true;
   const m=$('#aiMsg'),btn=$('#aiBtn');btn.disabled=true;m.className='note center';
-  m.textContent='AI background hatane wala model load ho raha hai (pehli baar lagbhag 40 MB, thoda ruko)...';
+  m.textContent='AI model load ho raha hai (pehli baar lagbhag 40 MB). Thoda ruko...';
+  const t0=Date.now(),tick=setInterval(()=>{if(m.className.indexOf('warn')<0)m.dataset.t=Math.round((Date.now()-t0)/1000);},1000);
   try{
     const mod=await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm');
     const removeBackground=mod.removeBackground||mod.default;
     const blob=await new Promise(r=>ac.toBlob(r,'image/png'));
-    const out=await removeBackground(blob,{progress:(k,c,t)=>{if(t)m.textContent='AI kaam kar raha hai... '+Math.round(c/t*100)+'%';}});
+    const job=removeBackground(blob,{
+      model:'isnet_quint8',device:'cpu',
+      progress:(k,c,t)=>{
+        const pc=t?Math.round(c/t*100)+'%':'';
+        m.textContent=String(k).indexOf('fetch')===0
+          ?'AI model download ho raha hai... '+pc
+          :'Aapki photo par AI chal raha hai. Isme 20 se 60 second lag sakte hain, page band mat karna...';
+      }
+    });
+    const out=await Promise.race([job,new Promise((_,rej)=>setTimeout(()=>rej(new Error('Bahut der lag gayi (3 minute). Page refresh karke dobara try karo.')),180000))]);
     const url=URL.createObjectURL(out);
-    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url;});
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('AI ka result padh nahi paaya.'));i.src=url;});
     const cvs=document.createElement('canvas');cvs.width=pxW;cvs.height=pxH;
     const x=cvs.getContext('2d');x.drawImage(img,0,0,pxW,pxH);URL.revokeObjectURL(url);
     const d=x.getImageData(0,0,pxW,pxH).data,A=new Float32Array(pxW*pxH);
     for(let i=0;i<A.length;i++)A[i]=1-d[i*4+3]/255;
     aiA=A;useAI=true;applyBg();
+    m.className='note center';
     m.textContent='AI ne background hata diya. Kuch theek na lage to photo par click karke manual tareeka use karo.';
   }catch(e){
     m.className='note center warn';
-    m.textContent='AI model load nahi ho paaya (internet check karo, ya tool ko GitHub wale link se kholo). Abhi manual click wala tareeka chal raha hai.';
+    m.textContent='AI chal nahi paaya: '+(e&&e.message?e.message:e)+' (Yeh line mujhe bhej dena.) Abhi manual click wala tareeka chal raha hai.';
   }
-  aiBusy=false;btn.disabled=false;
+  clearInterval(tick);aiBusy=false;btn.disabled=false;
 }
 $('#aiBtn').onclick=runAI;
 function renderFinal(){
